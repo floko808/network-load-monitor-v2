@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Network Load Monitor V2</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --surface: #161d27;
+    --surface-2: #1d2633;
+    --border: #2a3647;
+    --ink: #e8eef6;
+    --ink-2: #a5b4c8;
+    --muted: #6e8099;
+    --accent: #3b82f6;
+    --accent-2: #2563eb;
+    --good: #22c55e;
+    --warn: #f59e0b;
+    --crit: #ef4444;
+    --row-stripe: rgba(255,255,255,0.025);
+    --row-hover: rgba(59,130,246,0.08);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #f3f6fa;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #dbe3ee;
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-2: #1d4ed8;
+    --good: #16a34a;
+    --warn: #d97706;
+    --crit: #dc2626;
+    --row-stripe: rgba(15,23,42,0.025);
+    --row-hover: rgba(37,99,235,0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1560px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .ver { font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--border); padding: 1px 6px; border-radius: 999px; }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.capturing { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+  .pill.capturing .dot { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .pill.loading, .pill.stopping { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .pill.loading .dot, .pill.stopping .dot { background: var(--warn); }
+  .pill.offline { color: var(--crit); border-color: color-mix(in srgb, var(--crit) 45%, transparent); }
+  .pill.offline .dot { background: var(--crit); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--ink-2); }
+  .field.grow { flex: 1 1 240px; min-width: 180px; }
+  select, input[type="number"], input[type="text"], input[type="password"] {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; height: 34px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; font-size: 13px; font-weight: 600; height: 34px; padding: 0 12px;
+    border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
+    cursor: pointer; white-space: nowrap; text-decoration: none;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-2); }
+  .btn.danger { background: color-mix(in srgb, var(--crit) 18%, var(--surface-2)); border-color: color-mix(in srgb, var(--crit) 50%, transparent); color: var(--crit); }
+  .btn.danger:hover:not(:disabled) { background: var(--crit); color: #fff; }
+  .btn.sm { height: 28px; font-size: 12px; padding: 0 9px; }
+
+  .proto-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .proto-bar .lbl { font-size: 12px; color: var(--ink-2); font-weight: 600; margin-right: 4px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--ink-2);
+    cursor: pointer; user-select: none;
+  }
+  .chip.on { background: color-mix(in srgb, var(--accent) 20%, var(--bg)); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+  details.prefilter { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+  details.prefilter summary { cursor: pointer; font-size: 12px; color: var(--ink-2); font-weight: 600; user-select: none; }
+  .prefilter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 8px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; }
+  .kpi .k { font-size: 11.5px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi .v { font-size: 21px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11.5px; color: var(--muted); }
+  .kpi.spark-card { grid-column: span 2; }
+  @media (max-width: 720px) { .kpi.spark-card { grid-column: span 1; } }
+  .bar-bg { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+  .bar-fg { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+  .bar-fg.warn { background: var(--warn); }
+  .bar-fg.crit { background: var(--crit); }
+  svg.spark { width: 100%; height: 52px; display: block; }
+
+  .banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; border-radius: 8px; font-size: 13px;
+    background: color-mix(in srgb, var(--crit) 14%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--crit) 50%, transparent); color: var(--ink);
+  }
+  .banner.hidden { display: none; }
+
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2);
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700;
+    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  thead th.num, tbody td.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  thead th .fhdr {
+    all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: inherit;
+  }
+  thead th .fhdr:hover { color: var(--ink); }
+  thead th .fhdr.active { color: var(--accent); }
+  tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+  tbody tr:nth-child(even) { background: var(--row-stripe); }
+  tbody tr:hover { background: var(--row-hover); }
+  tbody td { padding: 7px 10px; white-space: nowrap; }
+  tbody td.mono { font-family: var(--mono); font-size: 12.5px; }
+  tbody tr.subtotal td, tbody tr.idle td { color: var(--muted); font-style: italic; }
+  tbody tr.total td { font-weight: 700; background: var(--surface-2); border-top: 2px solid var(--border); }
+  .sim-badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-weight: 700; font-size: 11.5px; background: color-mix(in srgb, var(--crit) 20%, transparent); color: var(--crit); }
+  .load-warn { color: var(--warn); font-weight: 700; }
+  .load-crit { color: var(--crit); font-weight: 700; }
+  .empty-row td { text-align: center; padding: 28px 12px; color: var(--muted); }
+
+  .statusbar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--ink-2); padding: 8px 14px; background: var(--surface-2); border-top: 1px solid var(--border);
+  }
+
+  /* Modals */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .backdrop.hidden { display: none; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  }
+  .modal h3 { margin: 0; font-size: 15px; }
+  .filter-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .filter-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  progress { width: 100%; height: 10px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Network Load Monitor V2 <span class="ver" id="ver">v0.0.2</span></div>
+    <span class="pill" id="modePill"><span class="dot"></span><span id="modeText">Idle</span></span>
+    <span class="spacer"></span>
+    <span class="pill" id="wsPill"><span class="dot"></span><span id="wsText">Connecting…</span></span>
+    <button class="btn sm" id="themeBtn" type="button" title="Toggle light/dark theme">Theme</button>
+  </header>
+
+  <div class="banner hidden" id="errorBanner">
+    <span id="errorText"></span>
+    <button class="btn sm" id="clearErrBtn" type="button">Dismiss</button>
+  </div>
+
+  <div class="panel">
+    <div class="toolbar">
+      <label class="field grow">
+        <span>Network Interface</span>
+        <select id="ifaceSelect"></select>
+      </label>
+      <button class="btn" id="refreshIfacesBtn" type="button" title="Re-scan host interfaces">↻</button>
+
+      <label class="field" style="width:120px">
+        <span>Link Speed (Mb/s)</span>
+        <input type="number" id="speedInput" min="1" max="400000" step="any" value="100" />
+      </label>
+
+      <label class="field" style="width:110px" title="0 = run until stopped">
+        <span>Duration (s)</span>
+        <input type="number" id="durationInput" min="0" max="86400" step="1" value="0" />
+      </label>
+
+      <label class="field" style="width:110px">
+        <span>Window (s)</span>
+        <input type="number" id="refreshInput" min="0.25" max="60" step="0.25" value="1" />
+      </label>
+
+      <button class="btn primary" id="startBtn" type="button">▶ Start</button>
+      <button class="btn danger" id="stopBtn" type="button" disabled>■ Stop</button>
+
+      <input type="file" id="pcapFile" accept=".pcap,.pcapng,.cap" hidden />
+      <button class="btn" id="uploadBtn" type="button">Open pcap/pcapng…</button>
+      <button class="btn" id="exportBtn" type="button">Export CSV</button>
+    </div>
+
+    <div class="proto-bar" id="protoBar">
+      <span class="lbl">Detail:</span>
+      <span id="protoChips" style="display:contents"></span>
+      <button class="btn sm" id="protoAllBtn" type="button">All</button>
+      <button class="btn sm" id="protoNoneBtn" type="button">None</button>
+      <span class="spacer"></span>
+      <button class="btn sm" id="clearFiltersBtn" type="button" disabled>Clear Column Filters</button>
+    </div>
+
+    <details class="prefilter">
+      <summary>Pre-count capture filters (applied on Start or pcap upload)</summary>
+      <div class="prefilter-grid">
+        <label class="field"><span>VLAN IDs (e.g. 11,12)</span><input type="text" id="pfVlan" placeholder="11,12" /></label>
+        <label class="field"><span>Redundancy (hsr, prp, prp-a…)</span><input type="text" id="pfRed" placeholder="prp,hsr-a" /></label>
+        <label class="field"><span>AppID hex (e.g. 0x4001)</span><input type="text" id="pfAppid" placeholder="0x4001,0x0002" /></label>
+        <label class="field"><span>GOID / gocbRef</span><input type="text" id="pfGoid" placeholder="GOOSE_ID" /></label>
+        <label class="field"><span>SVID</span><input type="text" id="pfSvid" placeholder="SV_ID" /></label>
+      </div>
+    </details>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <span class="k">Total Throughput</span>
+      <span class="v" id="kpiRate">0 bit/s</span>
+      <span class="sub" id="kpiModeSub">Idle</span>
+    </div>
+    <div class="kpi">
+      <span class="k">Link Load</span>
+      <span class="v" id="kpiLoad">0.00 %</span>
+      <div class="bar-bg"><div class="bar-fg" id="kpiBar" style="width:0%"></div></div>
+    </div>
+    <div class="kpi">
+      <span class="k">Packets</span>
+      <span class="v" id="kpiPkts">0</span>
+      <span class="sub" id="kpiBytes">0 B</span>
+    </div>
+    <div class="kpi">
+      <span class="k">Uptime</span>
+      <span class="v" id="kpiUptime">00:00:00</span>
+      <span class="sub" id="kpiFilterSub">No pre-filter</span>
+    </div>
+    <div class="kpi spark-card">
+      <span class="k">Live Throughput History</span>
+      <svg class="spark" id="sparkSvg" viewBox="0 0 400 52" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-scroll">
+      <table>
+        <thead><tr id="tableHead"></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="statusbar">
+      <span id="statusText">Connecting…</span>
+      <span id="tableMeta"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Column filter modal -->
+<div class="backdrop hidden" id="filterModal">
+  <div class="modal">
+    <h3 id="filterTitle">Filter</h3>
+    <input type="text" id="filterSearch" placeholder="Search values…" />
+    <label class="filter-item"><input type="checkbox" id="filterAllChk" /> <strong>(Select All)</strong></label>
+    <div class="filter-list" id="filterList"></div>
+    <div class="modal-actions">
+      <button class="btn sm" id="filterClearBtn" type="button">Clear</button>
+      <button class="btn sm" id="filterCancelBtn" type="button">Cancel</button>
+      <button class="btn sm primary" id="filterApplyBtn" type="button">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pcap loading modal -->
+<div class="backdrop hidden" id="loadModal">
+  <div class="modal">
+    <h3>Loading capture file</h3>
+    <div id="loadName" style="font-family:var(--mono);font-size:12.5px;word-break:break-all"></div>
+    <progress id="loadProg" max="100" value="0"></progress>
+    <div id="loadStats" style="font-size:12.5px;color:var(--ink-2)">0 packets</div>
+    <div class="modal-actions">
+      <button class="btn sm danger" id="loadCancelBtn" type="button">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auth token modal (only if server requires --auth-token) -->
+<div class="backdrop hidden" id="authModal">
+  <div class="modal">
+    <h3>Authentication required</h3>
+    <p style="margin:0;font-size:12.5px;color:var(--ink-2)">Enter the server's bearer token to connect.</p>
+    <input type="password" id="authInput" placeholder="Bearer token" />
+    <div class="modal-actions">
+      <button class="btn sm primary" id="authSaveBtn" type="button">Connect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let ws = null;
+  let retry = 0;
+  let token = localStorage.getItem('nlm_token') || '';
+  let activeFilterCol = null;
+  let filterChoices = [];
+  let userEditedSpeed = false;
+
+  // Theme
+  const savedTheme = localStorage.getItem('nlm_theme') || 'dark';
+  document.documentElement.dataset.theme = savedTheme;
+  $('themeBtn').onclick = () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('nlm_theme', next);
+  };
+
+  function authHeaders(extra = {}) {
+    const h = { ...extra };
+    if (token) h['Authorization'] = `Bearer ${token}`;
+    return h;
+  }
+
+  async function api(method, path, body) {
+    const opts = { method, headers: authHeaders(body ? { 'Content-Type': 'application/json' } : {}) };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(path, opts);
+    if (res.status === 401) {
+      $('authModal').classList.remove('hidden');
+      throw new Error('Authentication required');
+    }
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { const j = await res.json(); if (j.error) msg = j.error; } catch {}
+      throw new Error(msg);
+    }
+    const data = await res.json();
+    applyState(data);
+    return data;
+  }
+
+  function showLocalError(msg) {
+    $('errorText').textContent = msg;
+    $('errorBanner').classList.remove('hidden');
+  }
+
+  function fmtBits(bps) {
+    if (!Number.isFinite(bps) || bps <= 0) return '0 bit/s';
+    if (bps >= 1e9) return (bps / 1e9).toFixed(3) + ' Gbit/s';
+    if (bps >= 1e6) return (bps / 1e6).toFixed(3) + ' Mbit/s';
+    if (bps >= 1e3) return (bps / 1e3).toFixed(3) + ' Kbit/s';
+    return bps.toFixed(1) + ' bit/s';
+  }
+
+  function fmtPct(pct) {
+    if (pct == null || !Number.isFinite(pct)) return '—';
+    if (pct === 0) return '0.00 %';
+    if (pct < 0.0001) return '<0.0001 %';
+    if (pct < 0.01) return pct.toFixed(6) + ' %';
+    if (pct < 1) return pct.toFixed(4) + ' %';
+    return pct.toFixed(2) + ' %';
+  }
+
+  function connectWs() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+    ws = new WebSocket(`${proto}://${location.host}/api/ws${qs}`);
+    ws.onopen = () => {
+      retry = 0;
+      $('wsPill').className = 'pill capturing';
+      $('wsText').textContent = 'Live';
+    };
+    ws.onmessage = (ev) => {
+      try { applyState(JSON.parse(ev.data)); } catch {}
+    };
+    ws.onclose = () => {
+      $('wsPill').className = 'pill offline';
+      $('wsText').textContent = 'Reconnecting…';
+      setTimeout(connectWs, Math.min(5000, 400 * 2 ** retry++));
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  function applyState(s) {
+    state = s;
+    $('ver').textContent = `v${s.version}`;
+
+    // Mode pill
+    const pill = $('modePill');
+    pill.className = `pill ${s.mode}`;
+    $('modeText').textContent = s.mode[0].toUpperCase() + s.mode.slice(1);
+
+    // Error banner
+    if (s.error) {
+      $('errorText').textContent = s.error;
+      $('errorBanner').classList.remove('hidden');
+    } else {
+      $('errorBanner').classList.add('hidden');
+    }
+
+    const busy = s.mode === 'capturing' || s.mode === 'stopping' || s.mode === 'loading';
+
+    // Interfaces
+    const sel = $('ifaceSelect');
+    const prevKey = Array.from(sel.options).map((o) => o.value + '|' + o.textContent).join('\n');
+    const nextKey = s.interfaces.map((i) => `${i.id}|${i.display}${i.speed_mbps ? ` [${i.speed_mbps} Mb/s]` : ''}`).join('\n');
+    if (prevKey !== nextKey) {
+      sel.textContent = '';
+      if (!s.interfaces.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = '(no interfaces found)';
+        sel.appendChild(o);
+      } else {
+        for (const i of s.interfaces) {
+          const o = document.createElement('option');
+          o.value = i.id;
+          o.textContent = i.speed_mbps ? `${i.display} [${i.speed_mbps} Mb/s]` : i.display;
+          sel.appendChild(o);
+        }
+      }
+    }
+    if (!busy && s.selected_iface && document.activeElement !== sel) {
+      sel.value = s.selected_iface;
+    }
+    sel.disabled = busy;
+    $('refreshIfacesBtn').disabled = busy;
+
+    if (document.activeElement !== $('speedInput') && !userEditedSpeed) {
+      $('speedInput').value = s.link_mbps;
+    }
+    if (document.activeElement !== $('durationInput')) {
+      $('durationInput').value = s.duration_s;
+    }
+    if (document.activeElement !== $('refreshInput')) {
+      $('refreshInput').value = s.refresh_s;
+    }
+
+    $('startBtn').disabled = busy || !s.interfaces.length;
+    $('stopBtn').disabled = s.mode !== 'capturing';
+    $('uploadBtn').disabled = s.mode === 'loading';
+    $('exportBtn').disabled = !s.rows.length;
+
+    // Protocol chips
+    const chips = $('protoChips');
+    chips.textContent = '';
+    const enabledSet = new Set(s.enabled_protocols);
+    for (const p of s.all_protocols) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = enabledSet.has(p) ? 'chip on' : 'chip';
+      b.textContent = p;
+      b.onclick = () => {
+        const next = new Set(enabledSet);
+        if (next.has(p)) next.delete(p); else next.add(p);
+        api('POST', '/api/config', { enabled_protocols: Array.from(next) }).catch((e) => showLocalError(e.message));
+      };
+      chips.appendChild(b);
+    }
+    const hasColFilter = Object.keys(s.display_filter || {}).length > 0;
+    $('clearFiltersBtn').disabled = !hasColFilter;
+
+    // KPIs
+    $('kpiRate').textContent = fmtBits(s.total_bits_per_s);
+    $('kpiModeSub').textContent = s.is_session_total
+      ? `Session total (${s.window_secs.toFixed(1)} s)`
+      : `${s.window_secs.toFixed(1)} s window @ ${s.link_mbps} Mb/s`;
+    $('kpiLoad').textContent = fmtPct(s.total_load_pct);
+    const pctNum = Math.min(100, Math.max(0, s.total_load_pct || 0));
+    const bar = $('kpiBar');
+    bar.style.width = pctNum.toFixed(2) + '%';
+    bar.className = 'bar-fg' + (pctNum > 70 ? ' crit' : pctNum > 40 ? ' warn' : '');
+    $('kpiPkts').textContent = s.packets.toLocaleString();
+    $('kpiBytes').textContent = s.bytes_human;
+    $('kpiUptime').textContent = s.uptime_human;
+    $('kpiFilterSub').textContent = s.active_filter_summary ? `Filter: ${s.active_filter_summary}` : 'No pre-filter';
+
+    renderSpark(s.history || []);
+    renderTable(s);
+
+    // Status bar
+    $('statusText').textContent = s.status;
+    $('tableMeta').textContent = hasColFilter ? 'Column filters active' : '';
+
+    // Load modal
+    if (s.load_job) {
+      $('loadModal').classList.remove('hidden');
+      $('loadName').textContent = s.load_job.name;
+      $('loadProg').value = s.load_job.percent;
+      $('loadStats').textContent = `${s.load_job.packets.toLocaleString()} packets · ${s.load_job.percent.toFixed(1)}%`;
+    } else {
+      $('loadModal').classList.add('hidden');
+    }
+  }
+
+  function renderSpark(hist) {
+    const svg = $('sparkSvg');
+    svg.textContent = '';
+    if (hist.length < 2) return;
+    const maxBps = Math.max(1, ...hist.map((h) => h.bits_per_s));
+    const pts = hist.map((h, i) => {
+      const x = (i / (hist.length - 1)) * 400;
+      const y = 48 - (h.bits_per_s / maxBps) * 44;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const ns = 'http://www.w3.org/2000/svg';
+    const poly = document.createElementNS(ns, 'polyline');
+    poly.setAttribute('fill', 'none');
+    poly.setAttribute('stroke', 'var(--accent)');
+    poly.setAttribute('stroke-width', '2');
+    poly.setAttribute('points', pts.join(' '));
+    svg.appendChild(poly);
+  }
+
+  function renderTable(s) {
+    const head = $('tableHead');
+    head.textContent = '';
+    const filterable = new Set(s.filterable_columns);
+    s.columns.forEach((col, i) => {
+      const th = document.createElement('th');
+      if (i === 9 || i === 10) th.className = 'num';
+      if (filterable.has(i)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = Boolean(s.display_filter && s.display_filter[i]);
+        btn.className = active ? 'fhdr active' : 'fhdr';
+        btn.textContent = active ? `${col} ▾` : `${col} ⌄`;
+        btn.onclick = () => openFilterModal(i);
+        th.appendChild(btn);
+      } else {
+        th.textContent = col;
+      }
+      head.appendChild(th);
+    });
+
+    const body = $('tableBody');
+    body.textContent = '';
+    if (!s.rows.length) {
+      const tr = document.createElement('tr');
+      tr.className = 'empty-row';
+      const td = document.createElement('td');
+      td.colSpan = s.columns.length;
+      td.textContent = 'No traffic data yet. Select an interface and press Start, or upload a .pcap/.pcapng file.';
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+
+    for (const r of s.rows) {
+      const tr = document.createElement('tr');
+      tr.className = r.kind;
+      r.cells.forEach((cell, i) => {
+        const td = document.createElement('td');
+        if (i === 9 || i === 10) td.className = 'num';
+        else if (i === 1 || i === 4 || i === 5 || i === 6 || i === 7) td.className = 'mono';
+
+        if (i === 8 && r.sim && r.kind === 'detail') {
+          const span = document.createElement('span');
+          span.className = 'sim-badge';
+          span.textContent = cell;
+          td.appendChild(span);
+        } else if (i === 10 && r.load_level === 'critical') {
+          td.className += ' load-crit';
+          td.textContent = cell;
+        } else if (i === 10 && r.load_level === 'warn') {
+          td.className += ' load-warn';
+          td.textContent = cell;
+        } else {
+          td.textContent = cell;
+        }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    }
+  }
+
+  // ---- Column Filter Modal ----
+  function openFilterModal(col) {
+    if (!state) return;
+    activeFilterCol = col;
+    $('filterTitle').textContent = `Filter: ${state.columns[col]}`;
+    $('filterSearch').value = '';
+    const seen = state.seen_values[col] || [];
+    const active = state.display_filter[col] ? new Set(state.display_filter[col]) : null;
+    filterChoices = seen.map((v) => ({ value: v, checked: active ? active.has(v) : true }));
+    renderFilterList();
+    $('filterModal').classList.remove('hidden');
+  }
+
+  function renderFilterList() {
+    const q = $('filterSearch').value.trim().toLowerCase();
+    const list = $('filterList');
+    list.textContent = '';
+    const visible = filterChoices.filter((c) => !q || c.value.toLowerCase().includes(q));
+    $('filterAllChk').checked = visible.length > 0 && visible.every((c) => c.checked);
+    for (const c of visible) {
+      const lbl = document.createElement('label');
+      lbl.className = 'filter-item';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = c.checked;
+      chk.onchange = () => {
+        c.checked = chk.checked;
+        $('filterAllChk').checked = visible.every((x) => x.checked);
+      };
+      const sp = document.createElement('span');
+      sp.textContent = c.value;
+      lbl.append(chk, sp);
+      list.appendChild(lbl);
+    }
+  }
+
+  $('filterSearch').oninput = renderFilterList;
+  $('filterAllChk').onchange = () => {
+    const q = $('filterSearch').value.trim().toLowerCase();
+    const on = $('filterAllChk').checked;
+    for (const c of filterChoices) {
+      if (!q || c.value.toLowerCase().includes(q)) c.checked = on;
+    }
+    renderFilterList();
+  };
+  $('filterCancelBtn').onclick = () => $('filterModal').classList.add('hidden');
+  $('filterClearBtn').onclick = () => {
+    const col = activeFilterCol;
+    $('filterModal').classList.add('hidden');
+    api('POST', '/api/config', { display_filter: { [col]: null } }).catch((e) => showLocalError(e.message));
+  };
+  $('filterApplyBtn').onclick = () => {
+    const col = activeFilterCol;
+    const allOn = filterChoices.every((c) => c.checked);
+    const chosen = allOn ? null : filterChoices.filter((c) => c.checked).map((c) => c.value);
+    $('filterModal').classList.add('hidden');
+    api('POST', '/api/config', { display_filter: { [col]: chosen } }).catch((e) => showLocalError(e.message));
+  };
+
+  // ---- Controls ----
+  function currentPreFilter() {
+    return {
+      vlan: $('pfVlan').value.trim(),
+      redundancy: $('pfRed').value.trim(),
+      appid: $('pfAppid').value.trim(),
+      goid: $('pfGoid').value.trim(),
+      svid: $('pfSvid').value.trim(),
+    };
+  }
+
+  $('ifaceSelect').onchange = () => {
+    userEditedSpeed = false;
+    api('POST', '/api/config', { selected_iface: $('ifaceSelect').value }).catch((e) => showLocalError(e.message));
+  };
+  $('refreshIfacesBtn').onclick = () => api('POST', '/api/interfaces/refresh').catch((e) => showLocalError(e.message));
+
+  $('speedInput').oninput = () => { userEditedSpeed = true; };
+  $('speedInput').onchange = () => {
+    userEditedSpeed = false;
+    const v = Number($('speedInput').value);
+    if (Number.isFinite(v) && v >= 1) {
+      api('POST', '/api/config', { link_mbps: v }).catch((e) => showLocalError(e.message));
+    }
+  };
+  $('durationInput').onchange = () => {
+    const v = Number($('durationInput').value);
+    if (Number.isFinite(v) && v >= 0) {
+      api('POST', '/api/config', { duration_s: v }).catch((e) => showLocalError(e.message));
+    }
+  };
+  $('refreshInput').onchange = () => {
+    const v = Number($('refreshInput').value);
+    if (Number.isFinite(v) && v >= 0.25) {
+      api('POST', '/api/config', { refresh_s: v }).catch((e) => showLocalError(e.message));
+    }
+  };
+
+  $('startBtn').onclick = () => {
+    api('POST', '/api/capture/start', {
+      iface: $('ifaceSelect').value,
+      link_mbps: Number($('speedInput').value) || undefined,
+      duration_s: Number($('durationInput').value),
+      refresh_s: Number($('refreshInput').value) || 1.0,
+      pre_filter: currentPreFilter(),
+    }).catch((e) => showLocalError(e.message));
+  };
+
+  $('stopBtn').onclick = () => api('POST', '/api/capture/stop').catch((e) => showLocalError(e.message));
+
+  $('protoAllBtn').onclick = () => {
+    if (!state) return;
+    api('POST', '/api/config', { enabled_protocols: state.all_protocols }).catch((e) => showLocalError(e.message));
+  };
+  $('protoNoneBtn').onclick = () => {
+    api('POST', '/api/config', { enabled_protocols: [] }).catch((e) => showLocalError(e.message));
+  };
+  $('clearFiltersBtn').onclick = () => {
+    api('POST', '/api/config', { clear_display_filter: true }).catch((e) => showLocalError(e.message));
+  };
+  $('clearErrBtn').onclick = () => {
+    $('errorBanner').classList.add('hidden');
+    api('POST', '/api/error/clear').catch(() => {});
+  };
+
+  // Pcap upload
+  $('uploadBtn').onclick = () => { $('pcapFile').value = ''; $('pcapFile').click(); };
+  $('pcapFile').onchange = async () => {
+    const file = $('pcapFile').files[0];
+    if (!file) return;
+    const pf = currentPreFilter();
+    const qs = new URLSearchParams({ name: file.name, ...pf });
+    try {
+      const res = await fetch(`/api/pcap?${qs.toString()}`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/octet-stream' }),
+        body: file,
+      });
+      if (res.status === 401) { $('authModal').classList.remove('hidden'); return; }
+      if (!res.ok) {
+        let msg = res.statusText;
+        try { const j = await res.json(); if (j.error) msg = j.error; } catch {}
+        throw new Error(msg);
+      }
+      applyState(await res.json());
+    } catch (e) {
+      showLocalError(e.message);
+    }
+  };
+  $('loadCancelBtn').onclick = () => api('POST', '/api/pcap/cancel').catch(() => {});
+
+  // CSV export
+  $('exportBtn').onclick = async () => {
+    try {
+      const res = await fetch('/api/export.csv', { headers: authHeaders() });
+      if (!res.ok) throw new Error(res.statusText);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `network_monitor_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showLocalError(e.message);
+    }
+  };
+
+  // Auth modal
+  $('authSaveBtn').onclick = () => {
+    token = $('authInput').value.trim();
+    localStorage.setItem('nlm_token', token);
+    $('authModal').classList.add('hidden');
+    if (ws) ws.close();
+    api('GET', '/api/state').catch((e) => showLocalError(e.message));
+  };
+
+  // Initial load + WebSocket
+  api('GET', '/api/state').catch(() => {});
+  connectWs();
+})();
+</script>
+</body>
+</html>

@@ -36,6 +36,7 @@ build_linux() {
     mkdir -p "$DIST/linux"
     cp target/release/network-monitor "$DIST/linux/"
     cp target/release/network-monitor-gui "$DIST/linux/"
+    cp target/release/network-monitor-web "$DIST/linux/"
 }
 
 build_windows() {
@@ -49,6 +50,7 @@ build_windows() {
     mkdir -p "$DIST/windows"
     cp "target/$WIN_TARGET/release/network-monitor.exe" "$DIST/windows/"
     cp "target/$WIN_TARGET/release/network-monitor-gui.exe" "$DIST/windows/"
+    cp "target/$WIN_TARGET/release/network-monitor-web.exe" "$DIST/windows/"
     check_portable
 }
 
@@ -81,6 +83,9 @@ smoke_test() {
     if [ -x "$DIST/linux/network-monitor" ]; then
         "$DIST/linux/network-monitor" --version
         "$DIST/linux/network-monitor" --list >/dev/null && echo "  interface listing: ok"
+    fi
+    if [ -x "$DIST/linux/network-monitor-web" ]; then
+        "$DIST/linux/network-monitor-web" --version
     fi
     if [ -f "$DIST/windows/network-monitor.exe" ]; then
         if command -v wine >/dev/null 2>&1; then

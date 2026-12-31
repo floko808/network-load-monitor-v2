@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.0.2 — remote web interface
+
+### Added
+
+- **Remote web front end (`network-monitor-web` / `crates/nlm-web`).** A
+  single self-contained executable serving an embedded responsive browser UI
+  over HTTP and WebSocket (`/api/ws`), designed to run interactively or as a
+  background service on a remote Linux/Windows capture host.
+  - Operate live captures remotely from any browser: pick an interface (with
+    automatic interface re-scan on reload or `↻`), set link speed, duration
+    and refresh window, and start/stop captures with full-run session totals.
+  - Toggle protocol detail breakdowns (GOOSE, Sampled Values, R-GOOSE, PTP,
+    MMS, DNP3, IEC104, Modbus TCP) and post-hoc column filters live.
+  - Apply pre-count capture filters (VLAN, redundancy, AppID, GOID, SVID),
+    upload `.pcap`/`.pcapng` files remotely with progress and cancellation,
+    view live throughput history, and export the displayed table to CSV.
+  - Optional `--auth-token` (`NLM_AUTH_TOKEN`) bearer authentication and
+    standard security headers (`X-Content-Type-Options: nosniff`,
+    `X-Frame-Options: DENY`).
+- **Systemd service documentation** in `README.md` for running
+  `network-monitor-web` unattended on a remote monitoring device with
+  `CAP_NET_RAW`.
+
+---
+
 ## 0.0.1 — first release
 
 Network Load Monitor V2 is a new project, written in Rust and based on the

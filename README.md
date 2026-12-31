@@ -5,7 +5,7 @@ network interface (or reads a `.pcap`/`.pcapng` file) and classifies traffic by
 protocol, VLAN and redundancy scheme (HSR/PRP), reporting throughput and
 link-load percentage per protocol.
 
-Version 0.0.1 — License: [MIT](LICENSE). Third-party components are listed in
+Version 0.0.2 — License: [MIT](LICENSE). Third-party components are listed in
 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
 
 ![The desktop front end showing a loaded capture](docs/screenshots/gui.png)
@@ -20,13 +20,14 @@ Developed by [Fabio Barros](https://github.com/floko808) with
 [Claude](https://claude.com/claude-code) (Anthropic) as an AI coding
 collaborator.
 
-Two front ends share one capture/parsing engine (`nlm-core`):
+Three front ends share one capture/parsing engine (`nlm-core`):
 
 - **`network-monitor`** — terminal UI, scriptable, works over SSH.
 - **`network-monitor-gui`** — desktop UI built on [egui](https://github.com/emilk/egui).
+- **`network-monitor-web`** — remote web UI served over HTTP/WebSocket, designed to run interactively or as a background service on a remote capture device.
 
-Both are single self-contained executables. There is nothing to install on the
-target machine: no Python, no Tk, no packet-capture library.
+All three are single self-contained executables. There is nothing to install on
+the target machine: no Python, no Tk, no Node.js, no packet-capture library.
 
 ## Contents
 
@@ -36,6 +37,7 @@ target machine: no Python, no Tk, no packet-capture library.
 - [System requirements](#system-requirements)
 - [Using the terminal front end](#using-the-terminal-front-end)
 - [Using the desktop front end](#using-the-desktop-front-end)
+- [Using the web front end (remote service)](#using-the-web-front-end-remote-service)
 - [Which files can be opened](#which-files-can-be-opened)
 - [Reading the table](#reading-the-table)
 - [Protocols](#protocols)
@@ -56,8 +58,8 @@ capture file*; live capture needs the permissions described
 [below](#capture-permissions).
 
 ```bash
-tar xzf network-load-monitor-v2-0.0.1-x86_64-linux.tar.gz
-cd network-load-monitor-v2-0.0.1-x86_64-linux
+tar xzf network-load-monitor-v2-0.0.2-x86_64-linux.tar.gz
+cd network-load-monitor-v2-0.0.2-x86_64-linux
 ```
 
 **2. Try it on a capture file first.** This needs no privileges on any
@@ -78,16 +80,19 @@ sudo ./network-monitor eth0 -s 1000 -d 30
 **4. Or use the desktop build** — `./network-monitor-gui`, then pick an
 interface and press **▶ Start**, or **Open pcap/pcapng...** to load a file.
 
+**5. Or run the web front end on a remote device** — `./network-monitor-web`
+and open `http://<host>:8620` in any browser.
+
 ## Which binary should I use?
 
-| | Terminal | Desktop |
-|---|---|---|
-| Best for | Scripting, remote/headless boxes, SSH | Point-and-click, interactive drill-down |
-| Filtering | Pre-count (`--vlan`, `--appid`, ...) — filtered frames are never counted | Post-hoc column dropdowns on captured data |
-| Binary | `network-monitor` / `network-monitor.exe` | `network-monitor-gui` / `network-monitor-gui.exe` |
+| | Terminal | Desktop | Web (remote) |
+|---|---|---|---|
+| Best for | Scripting, SSH | Local point-and-click | Headless/remote capture hosts, browser access from any device |
+| Filtering | Pre-count (`--vlan`, `--appid`, ...) | Post-hoc column dropdowns | Both pre-count capture filters and post-hoc column dropdowns |
+| Binary | `network-monitor` / `network-monitor.exe` | `network-monitor-gui` / `network-monitor-gui.exe` | `network-monitor-web` / `network-monitor-web.exe` |
 
-Both read the same capture files and share one engine, so they never disagree
-about what a capture contains.
+All three read the same capture files and share one engine, so they never
+disagree about what a capture contains.
 
 ## Compared with the Python version
 
@@ -300,6 +305,90 @@ are untouched, so clearing a filter brings every row straight back. Use the
 terminal front end's `--vlan`/`--appid`/... flags instead when you want frames
 excluded from the totals themselves.
 
+## Using the web front end (remote service)
+
+`network-monitor-web` embeds the entire web interface inside a single
+executable and serves it over HTTP and WebSocket (`/api/ws`), so you can run
+the monitor on a headless or remote substation host and operate it from any
+browser on your LAN or VPN/Tailnet.
+
+```bash
+./network-monitor-web --listen 0.0.0.0:8620
+```
+
+Open `http://<host>:8620` in your browser. From the web UI you can:
+
+- Pick a **network interface** (newly attached NICs are discovered
+  automatically when reloading the page or pressing `↻`), adjust **link speed**
+  (Mb/s), **duration** (`0` = continuous until stopped), and **window** (s),
+  then press **▶ Start** / **■ Stop**.
+- Toggle **protocol detail** rows live and apply **post-hoc column filters**
+  (`Protocol`, `VLAN`, `Redundancy`, `AppID`, `SVID/GOID`), or expand
+  **Pre-count capture filters** before starting a capture or uploading a file.
+- **Upload `.pcap`/`.pcapng` files** remotely (with progress and cancel) and
+  **Export CSV** of the displayed table.
+- View real-time KPIs and a live throughput sparkline.
+
+### Command-line options
+
+```
+network-monitor-web [OPTIONS]
+
+Options:
+  -l, --listen <ADDR>         Address and port to bind [env: NLM_LISTEN] [default: 0.0.0.0:8620]
+      --auth-token <TOKEN>    Require a Bearer token for API/WebSocket access [env: NLM_AUTH_TOKEN]
+      --max-upload-mb <MB>    Max .pcap/.pcapng upload size in MiB [env: NLM_MAX_UPLOAD_MB] [default: 256]
+  -h, --help                  Print help
+  -V, --version               Print version
+```
+
+When `--auth-token` (or `NLM_AUTH_TOKEN`) is set, the browser prompts for the
+token once and stores it in `localStorage`.
+
+### Running as a systemd service on a remote Linux device
+
+To keep `network-monitor-web` running unattended on a remote Linux capture
+host (without running as `root`), install the binary and create a systemd unit
+with `CAP_NET_RAW`:
+
+```bash
+sudo install -m 0755 ./network-monitor-web /usr/local/bin/network-monitor-web
+```
+
+Create `/etc/systemd/system/network-monitor-web.service`:
+
+```ini
+[Unit]
+Description=Network Load Monitor V2 (Web UI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+Environment=NLM_LISTEN=0.0.0.0:8620
+# Optional: require a bearer token for remote browser/API access
+# Environment=NLM_AUTH_TOKEN=change-me
+ExecStart=/usr/local/bin/network-monitor-web
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now network-monitor-web
+sudo systemctl status network-monitor-web
+```
+
 ## Which files can be opened
 
 Only two formats are read: **classic pcap** and **pcapng**. Both front ends go
@@ -481,11 +570,12 @@ cd network-load-monitor-v2
 cargo build --release
 ```
 
-The two executables land in `target/release/`:
+The three executables land in `target/release/`:
 
 ```bash
 ./target/release/network-monitor --pcap substation.pcapng --all
 ./target/release/network-monitor-gui
+./target/release/network-monitor-web --listen 0.0.0.0:8620
 ```
 
 Building on the target machine links against whatever glibc it has, so the
@@ -525,6 +615,7 @@ Artifacts land in `dist/`:
 ```
 dist/linux/network-monitor          dist/windows/network-monitor.exe
 dist/linux/network-monitor-gui      dist/windows/network-monitor-gui.exe
+dist/linux/network-monitor-web      dist/windows/network-monitor-web.exe
 dist/LICENSE                        dist/THIRD-PARTY-LICENSES.md
 dist/licenses/Apache-2.0.txt        dist/SHA256SUMS
 ```
@@ -590,12 +681,13 @@ cargo run -p nlm-cli -- --pcap capture.pcapng --all
 cargo run -p nlm-gui
 ```
 
-The workspace is one engine crate and two thin front ends:
+The workspace is one engine crate and three thin front ends:
 
 ```
 crates/nlm-core   parsing, filtering, capture, statistics, table layout
 crates/nlm-cli    binary: network-monitor
 crates/nlm-gui    binary: network-monitor-gui
+crates/nlm-web    binary: network-monitor-web
 ```
 
 [SKILL.md](SKILL.md) is a full from-scratch specification of the engine —

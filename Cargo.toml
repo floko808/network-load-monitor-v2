@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/nlm-core", "crates/nlm-cli", "crates/nlm-gui"]
+members = ["crates/nlm-core", "crates/nlm-cli", "crates/nlm-gui", "crates/nlm-web"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT"
@@ -12,7 +12,7 @@ repository = "https://github.com/floko808/network-load-monitor-v2"
 description = "Network Load Monitor V2 - captures Ethernet frames on IEC 61850 substation networks and reports per-protocol throughput and link load"
 
 [workspace.dependencies]
-nlm-core = { path = "crates/nlm-core", version = "0.0.1" }
+nlm-core = { path = "crates/nlm-core", version = "0.0.2" }
 
 [profile.release]
 opt-level = 3
